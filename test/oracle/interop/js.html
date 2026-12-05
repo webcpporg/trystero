@@ -205,6 +205,35 @@ if (params.get('hold-hsdata')) {
     }
 }
 
+// With `drop-early-sends=<ms>`, every frame the page sends on the first data channel it accepts is dropped for that
+// many milliseconds after the channel opens, as Chrome drops what a page sends on an answering channel as it opens (its
+// log says "Send failed INVALID_STATE"): the remote never sees the page's first presence and handshake frames.
+if (params.get('drop-early-sends')) {
+    const window_ms = Number(params.get('drop-early-sends'))
+    const opened = new WeakMap()
+    let accepted = null
+    const AcceptingConnection = window.RTCPeerConnection
+    window.RTCPeerConnection = class extends AcceptingConnection {
+        constructor(...args) {
+            super(...args)
+            this.addEventListener('datachannel', ({channel}) => {
+                if (accepted) return
+                accepted = channel
+                if (channel.readyState === 'open') opened.set(channel, performance.now())
+                else channel.addEventListener('open', () => opened.set(channel, performance.now()))
+            })
+        }
+    }
+    const channelSend = RTCDataChannel.prototype.send
+    RTCDataChannel.prototype.send = function (data) {
+        if (this === accepted && (!opened.has(this) || performance.now() - opened.get(this) < window_ms)) {
+            record('dropped-early', {})
+            return
+        }
+        return channelSend.call(this, data)
+    }
+}
+
 const checksum = bytes => {
     let sum = 0
     for (let i = 0; i < bytes.length; i++) sum = (sum + bytes[i] * (i + 1)) >>> 0

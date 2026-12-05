@@ -334,9 +334,9 @@ void every_allocation_goes_through_the_apps_resource() {
         BOOST_TEST_EQ(app->password(), expected_password);
         app->register_room("r1", "a room token longer than the short string", room);
         app->add_user();
-        app->adopt(peer, ends.local_pc, ends.local);
+        app->adopt(peer, ends.local_pc, ends.local, "a room token longer than the short string");
         ends.local->close();
-        app->adopt(peer, next.local_pc, next.local);
+        app->adopt(peer, next.local_pc, next.local, "a room token longer than the short string");
         live = app->live_connections().size();
         app->release_user();
     }
@@ -387,7 +387,7 @@ void adopt_starts_one_connection_per_peer() {
     app->register_room("r1", "T1", r1);
     app->register_room("r2", "T2", r2);
     const auto first = negotiate(io, net);
-    const auto c = app->adopt("B", first.local_pc, first.local);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
     webcpp::test::require(BOOST_TEST(c != nullptr));
     BOOST_TEST_EQ(c->peer(), "B");
     BOOST_TEST(app->find("B") == c);
@@ -397,7 +397,7 @@ void adopt_starts_one_connection_per_peer() {
     BOOST_TEST(*first.received == (std::vector<std::vector<std::uint8_t>>{presence("T1", true),
                                                                           presence("T2", true)}));
     const auto second = negotiate(io, net);
-    BOOST_TEST(app->adopt("B", second.local_pc, second.local) == c);
+    BOOST_TEST(app->adopt("B", second.local_pc, second.local, "T1") == c);
     settle(io);
     BOOST_TEST(second.local->is_open());
     BOOST_TEST(c->live());
@@ -426,11 +426,11 @@ void another_connection_after_the_peers_first_frame_is_closed() {
     const auto app = make_app(io, net, log);
     app->register_room("r1", "T1", std::make_shared<fake_room>());
     const auto first = negotiate(io, net);
-    const auto c = app->adopt("B", first.local_pc, first.local);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
     first.remote->send(trystero::protocol::presence_frame("T1", true));
     webcpp::test::require(BOOST_TEST(run_until(io, [&] { return c->used(); })));
     const auto second = negotiate(io, net);
-    BOOST_TEST(app->adopt("B", second.local_pc, second.local) == c);
+    BOOST_TEST(app->adopt("B", second.local_pc, second.local, "T1") == c);
     BOOST_TEST(!second.local->is_open());
     BOOST_TEST(log == (lines{
                           "webrtc: connection with B adopted",
@@ -446,6 +446,33 @@ std::shared_ptr<detail::app_impl> make_app_as(asio::io_context& io,
     return make_app(io, net, log, [self](trystero::app_config& c) { c.self_id = self; });
 }
 
+// The room whose negotiation opened a connection counts as advertised by the remote before any
+// frame comes, as its presence would: a page can lose the presence it sends once per connection,
+// and after a kick sends nothing more of that room, so the room's rebinding needs it. A held second
+// connection keeps its own room's token for when it replaces the first; the first, returned for
+// that second negotiation, does not take it, since the second may have another remote.
+void the_negotiating_room_is_advertised() {
+    asio::io_context io;
+    trystero::test::memory_network net(io);
+    lines log;
+    const auto app = make_app_as(io, net, log, "A");
+    app->register_room("r1", "T1", std::make_shared<fake_room>());
+    app->register_room("r2", "T2", std::make_shared<fake_room>());
+    const auto first = negotiate(io, net);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
+    BOOST_TEST(c->advertised("T1"));
+    BOOST_TEST(!c->advertised("T2"));
+    const auto second = negotiate(io, net);
+    BOOST_TEST(app->adopt("B", second.local_pc, second.local, "T2") == c);
+    BOOST_TEST(!c->advertised("T2"));
+    first.remote->close();
+    webcpp::test::require(BOOST_TEST(run_until(io, [&] { return app->find("B") != c; })));
+    const auto replacement = app->find("B");
+    webcpp::test::require(BOOST_TEST(replacement != nullptr));
+    BOOST_TEST(replacement->advertised("T2"));
+    BOOST_TEST(!replacement->advertised("T1"));
+}
+
 // The lower id holds the second until the peer closes the first, as Trystero JS closes the other
 // connection of a crossed pair: the second then takes the first's place, after the rooms heard
 // the first's end, and hands them the frames it received meanwhile.
@@ -457,9 +484,9 @@ void the_second_replaces_a_first_the_peer_closes() {
     const auto room = std::make_shared<fake_room>();
     app->register_room("r1", "T1", room);
     const auto first = negotiate(io, net);
-    const auto c = app->adopt("B", first.local_pc, first.local);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
     const auto second = negotiate(io, net);
-    app->adopt("B", second.local_pc, second.local);
+    app->adopt("B", second.local_pc, second.local, "T1");
     second.remote->send(trystero::protocol::presence_frame("T1", true));
     settle(io);
     BOOST_TEST(app->find("B") == c);  // the lower id waits for the peer
@@ -486,9 +513,9 @@ void the_higher_id_takes_the_second_the_peer_sends_on() {
     const auto room = std::make_shared<fake_room>();
     app->register_room("r1", "T1", room);
     const auto first = negotiate(io, net);
-    const auto c = app->adopt("B", first.local_pc, first.local);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
     const auto second = negotiate(io, net);
-    app->adopt("B", second.local_pc, second.local);
+    app->adopt("B", second.local_pc, second.local, "T1");
     second.remote->send(trystero::protocol::presence_frame("T1", true));
     webcpp::test::require(BOOST_TEST(run_until(io, [&] { return app->find("B") != c; })));
     BOOST_TEST(!c->live());
@@ -510,9 +537,9 @@ void a_second_the_peer_leaves_alone_is_closed_in_time() {
         const auto app = make_app_as(io, net, log, self);
         app->register_room("r1", "T1", std::make_shared<fake_room>());
         const auto first = negotiate(io, net);
-        const auto c = app->adopt("B", first.local_pc, first.local);
+        const auto c = app->adopt("B", first.local_pc, first.local, "T1");
         const auto second = negotiate(io, net);
-        app->adopt("B", second.local_pc, second.local);
+        app->adopt("B", second.local_pc, second.local, "T1");
         BOOST_TEST(net.advance(wait - 1ms));
         settle(io);
         BOOST_TEST(second.local->is_open());
@@ -540,7 +567,7 @@ void the_connections_events_reach_the_rooms() {
     app->register_room("r2", "T2", r2);
     r1->on_end = [&] { app->unregister_room("T1", r1.get()); };
     const auto ends = negotiate(io, net);
-    auto c = app->adopt("B", ends.local_pc, ends.local);
+    auto c = app->adopt("B", ends.local_pc, ends.local, "T1");
     const std::weak_ptr<detail::connection> weak = c;
     ends.remote->send(trystero::protocol::presence_frame("T1", true));
     ends.remote->send(trystero::protocol::presence_frame("T9", true));  // no room of the app
@@ -579,8 +606,8 @@ void the_last_user_ends_every_connection() {
     const auto c = negotiate(io, net);
     app->add_user();
     app->add_user();
-    const auto to_b = app->adopt("B", b.local_pc, b.local);
-    const auto to_c = app->adopt("C", c.local_pc, c.local);
+    const auto to_b = app->adopt("B", b.local_pc, b.local, "T1");
+    const auto to_c = app->adopt("C", c.local_pc, c.local, "T1");
     app->release_user();
     BOOST_TEST(to_b->live() && to_c->live());
     BOOST_TEST(room->events.empty());
@@ -594,7 +621,7 @@ void the_last_user_ends_every_connection() {
     app->release_user();  // no user left: nothing to release
     BOOST_TEST_EQ(room->events.size(), 2U);
     const auto d = negotiate(io, net);
-    const auto to_d = app->adopt("D", d.local_pc, d.local);
+    const auto to_d = app->adopt("D", d.local_pc, d.local, "T1");
     app->add_user();
     app->release_user();
     BOOST_TEST(!to_d->live());
@@ -613,11 +640,11 @@ void a_stale_connection_ends_before_its_replacement() {
     app->register_room("r1", "T1", room);
     const auto first = negotiate(io, net);
     const auto second = negotiate(io, net);
-    const auto stale = app->adopt("B", first.local_pc, first.local);
+    const auto stale = app->adopt("B", first.local_pc, first.local, "T1");
     first.local->close();  // closing: its close event is posted
     BOOST_TEST(app->find("B") == nullptr);
     BOOST_TEST(app->live_connections().empty());
-    const auto fresh = app->adopt("B", second.local_pc, second.local);
+    const auto fresh = app->adopt("B", second.local_pc, second.local, "T1");
     BOOST_TEST(fresh != stale);
     BOOST_TEST(room->events ==
                (std::vector<std::string>{"ended B: replaced by a new connection to the peer"}));
@@ -641,15 +668,15 @@ void an_adoption_from_inside_a_stale_end_is_the_one_kept() {
     const auto first = negotiate(io, net);
     const auto second = negotiate(io, net);
     const auto third = negotiate(io, net);
-    app->adopt("B", first.local_pc, first.local);
+    app->adopt("B", first.local_pc, first.local, "T1");
     std::shared_ptr<detail::connection> nested;
     room->on_end = [&] {
         if (!nested) {
-            nested = app->adopt("B", third.local_pc, third.local);
+            nested = app->adopt("B", third.local_pc, third.local, "T1");
         }
     };
     first.local->close();
-    const auto outer = app->adopt("B", second.local_pc, second.local);
+    const auto outer = app->adopt("B", second.local_pc, second.local, "T1");
     webcpp::test::require(BOOST_TEST(nested != nullptr));
     BOOST_TEST(outer == nested);
     BOOST_TEST(second.local->is_open());
@@ -678,16 +705,16 @@ void a_nested_adoption_gone_stale_ends_before_the_outer_one() {
     const auto first = negotiate(io, net);
     const auto second = negotiate(io, net);
     const auto third = negotiate(io, net);
-    app->adopt("B", first.local_pc, first.local);
+    app->adopt("B", first.local_pc, first.local, "T1");
     std::shared_ptr<detail::connection> nested;
     room->on_end = [&] {
         if (!nested) {
-            nested = app->adopt("B", third.local_pc, third.local);
+            nested = app->adopt("B", third.local_pc, third.local, "T1");
             third.local->close();  // closing: its close event is posted
         }
     };
     first.local->close();
-    const auto outer = app->adopt("B", second.local_pc, second.local);
+    const auto outer = app->adopt("B", second.local_pc, second.local, "T1");
     webcpp::test::require(BOOST_TEST(nested != nullptr));
     BOOST_TEST(outer != nested);
     const std::vector<std::string> ends{
@@ -714,7 +741,7 @@ void an_adoption_from_inside_an_end_under_way() {
     app->register_room("r1", "T1", room);
     const auto first = negotiate(io, net);
     const auto second = negotiate(io, net);
-    const auto c = app->adopt("B", first.local_pc, first.local);
+    const auto c = app->adopt("B", first.local_pc, first.local, "T1");
     auto* m = std::pmr::get_default_resource();
     const std::pmr::polymorphic_allocator<> alloc(m);
     const auto b = std::allocate_shared<detail::binding>(
@@ -731,7 +758,7 @@ void an_adoption_from_inside_an_end_under_way() {
     }
     std::shared_ptr<detail::connection> nested;
     b->wait_drained({std::allocator_arg, alloc,
-                     [&](bool) { nested = app->adopt("B", second.local_pc, second.local); }});
+                     [&](bool) { nested = app->adopt("B", second.local_pc, second.local, "T1"); }});
     c->end("test");
     webcpp::test::require(BOOST_TEST(nested != nullptr));
     BOOST_TEST(nested != c);
@@ -760,12 +787,12 @@ void an_end_takes_only_its_own_entry() {
     const auto c = negotiate(io, net);
     const auto again = negotiate(io, net);
     app->add_user();
-    app->adopt("B", b.local_pc, b.local);
-    app->adopt("C", c.local_pc, c.local);
+    app->adopt("B", b.local_pc, b.local, "T1");
+    app->adopt("C", c.local_pc, c.local, "T1");
     std::shared_ptr<detail::connection> nested;
     room->on_end = [&] {
         if (!nested) {
-            nested = app->adopt("C", again.local_pc, again.local);
+            nested = app->adopt("C", again.local_pc, again.local, "T1");
         }
     };
     app->release_user();
@@ -788,10 +815,11 @@ void a_view_into_the_stale_connection_names_its_replacement() {
     const auto first = negotiate(io, net);
     const auto second = negotiate(io, net);
     const std::string id(40, 'p');  // beyond the short string: the view is into the heap
-    const std::weak_ptr<detail::connection> stale = app->adopt(id, first.local_pc, first.local);
+    const std::weak_ptr<detail::connection> stale =
+        app->adopt(id, first.local_pc, first.local, "T1");
     first.local->close();
     const auto view = stale.lock()->peer();
-    const auto fresh = app->adopt(view, second.local_pc, second.local);
+    const auto fresh = app->adopt(view, second.local_pc, second.local, "T1");
     BOOST_TEST(stale.expired());
     BOOST_TEST_EQ(fresh->peer(), id);
     BOOST_TEST(app->find(id) == fresh);
@@ -807,7 +835,7 @@ void the_apps_destruction_is_quiet() {
     const auto room = std::make_shared<fake_room>();
     app->register_room("r1", "T1", room);
     const auto ends = negotiate(io, net);
-    const auto c = app->adopt("B", ends.local_pc, ends.local);
+    const auto c = app->adopt("B", ends.local_pc, ends.local, "T1");
     const auto logged = log.size();
     app.reset();
     settle(io);
@@ -836,6 +864,7 @@ int main() {
     run_case(every_allocation_goes_through_the_apps_resource);
     run_case(the_registry_holds_rooms_by_a_weak_reference);
     run_case(adopt_starts_one_connection_per_peer);
+    run_case(the_negotiating_room_is_advertised);
     run_case(another_connection_after_the_peers_first_frame_is_closed);
     run_case(the_second_replaces_a_first_the_peer_closes);
     run_case(the_higher_id_takes_the_second_the_peer_sends_on);
