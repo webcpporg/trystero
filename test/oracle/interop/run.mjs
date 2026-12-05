@@ -1011,6 +1011,25 @@ const transientHandshakeScenario = (name, cppKind) =>
         return null
     })
 
+// 10. The page's first frames lost, as in a CI run of scenario 5: the C++ peer, the lower id, offers in room; the page
+// drops what it sends on the first channel it accepts for its first 300 ms (drop-early-sends), as Chrome does on an
+// answering channel as it opens, so that its presence and its @_hsready of room never reach the C++ peer, whose room is
+// bound by its own negotiation; the page joins room2 2 s later, over the live connection. The C++ peer times out the
+// handshake of room and kicks the page from it; its rebinding, at one step (11 s) over the live connection, must bring
+// the page back to room, and both rooms complete within 30 s.
+const lostFirstFramesScenario = (name, cppKind) =>
+    scenario(name, async open => {
+        const params = {room: room(), room2: room(), ...relayParams}
+        const cpp = await open(cppKind, {...params, self: '00000000000000000000'})
+        const js = await open('js', {...params, 'drop-early-sends': 300, room2Delay: 2000})
+        const ok = await until(() => twoRoomsComplete(cpp, js), 30_000)
+        if (!(await js.events()).some(e => e.kind === 'dropped-early')) return 'the page dropped no early frame'
+        const counts = await connectionCounts(cpp, cppKind, js)
+        const facts = `connections ${JSON.stringify(counts)}`
+        if (overBound(counts)) return `${facts}: past the bound of ${crossedBound}`
+        return ok ? null : `the two rooms did not both complete in 30 s; ${facts}`
+    })
+
 // Every scenario the options ask for, in turn.
 const scenarios = async () => {
     if (browserPeer) {
@@ -1039,6 +1058,7 @@ const scenarios = async () => {
             await wrongPasswordScenario('A wrong password in one room, in both id orders, paced by the rebinding times', 'cpp')
             await roomFloodScenario('A flood in one room does not delay the pings of another', 'cpp')
             await transientHandshakeScenario('A transient handshake failure converges, in both id orders', 'cpp')
+            await lostFirstFramesScenario('The page losing its first frames on the connection still joins both rooms', 'cpp')
         }
     }
 

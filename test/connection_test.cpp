@@ -171,8 +171,8 @@ link_pair::link_pair(std::span<const std::string_view> a_tokens,
                                                    callbacks(a), detail::logger{}, m);
     b.c = std::allocate_shared<detail::connection>(alloc, net, "A", answerer, answer_end,
                                                    callbacks(b), detail::logger{}, m);
-    a.c->start(a_tokens);
-    b.c->start(b_tokens);
+    a.c->start(a_tokens, a_tokens.front());
+    b.c->start(b_tokens, b_tokens.front());
 }
 
 /** A binding of `token` on `c`, which records the action of every frame delivered to it. */
@@ -237,6 +237,22 @@ void start_advertises_every_token() {
     BOOST_TEST(p.a.presence == (std::vector<std::string>{"+T1"}));
     BOOST_TEST(p.b.c->advertised("T1") && p.b.c->advertised("T2") && !p.b.c->advertised("T3"));
     BOOST_TEST(p.a.c->advertised("T1") && !p.a.c->advertised("T2"));
+}
+
+// The token a connection starts with as negotiated is the remote's advertisement from the start,
+// before any frame of it, and is forgotten on the remote's withdrawal as any advertised token.
+void the_negotiated_token_is_advertised_at_the_start() {
+    const std::array<std::string_view, 2> a_tokens{"T2", "T1"};
+    const std::array<std::string_view, 1> b_tokens{"T2"};
+    link_pair p(a_tokens, b_tokens);
+    BOOST_TEST(p.b.c->advertised("T2"));
+    BOOST_TEST(!p.b.c->advertised("T1"));
+    BOOST_TEST(p.b.presence.empty());
+    p.a.c->send_presence("T2", false);
+    BOOST_TEST(run_until(p.io, [&] { return p.b.presence.size() == 3; }));
+    BOOST_TEST(p.b.presence == (std::vector<std::string>{"+T2", "+T1", "-T2"}));
+    BOOST_TEST(!p.b.c->advertised("T2"));
+    BOOST_TEST(p.b.c->advertised("T1"));
 }
 
 void a_withdrawn_token_is_forgotten() {
@@ -911,6 +927,7 @@ int main() {
     start_advertises_every_token();
     the_first_frame_says_the_remote_uses_it();
     replayed_frames_are_handled_in_order();
+    the_negotiated_token_is_advertised_at_the_start();
     a_withdrawn_token_is_forgotten();
     a_bound_token_reaches_its_binding_and_another_is_kept();
     a_withdrawn_token_drops_its_kept_frames();

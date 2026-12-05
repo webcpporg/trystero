@@ -304,10 +304,15 @@ public:
      * clears it (dist/shared-peer.mjs:142-149): the rooms hear its end before the new
      * connection is adopted, and a room may adopt one to the peer from inside that call, which is
      * then the one shared, or ends in its turn if it is stale by then. One whose end is already
-     * under way, further up the stack, is let go: it ends no second time. */
+     * under way, further up the stack, is let go: it ends no second time.
+     *
+     * `negotiated` is the token of the room whose negotiation opened the connection: an adopted
+     * connection records it as the remote's advertisement (connection::start), the existing one
+     * does not, since another remote may have answered the new negotiation in the peer's name. */
     std::shared_ptr<connection> adopt(std::string_view peer_view,
                                       std::shared_ptr<backend::peer_connection> pc,
-                                      std::shared_ptr<backend::data_channel> channel) {
+                                      std::shared_ptr<backend::data_channel> channel,
+                                      std::string_view negotiated) {
         // `peer_view` may be a view into the stale connection, which its end frees.
         const std::pmr::string peer(peer_view, memory_);
         for (auto it = connections_.find(peer); it != connections_.end() && !it->second->live();
@@ -319,14 +324,16 @@ public:
                 connections_.erase(again);
             }
         }
-        return share_or_adopt(peer, std::move(pc), std::move(channel));
+        return share_or_adopt(peer, std::move(pc), std::move(channel), negotiated);
     }
 
 private:
     /** A second connection to a peer, held unused until the peer shows which of the two it keeps:
-     * the frames its channel received meanwhile, in their order, and its deadline. */
+     * the token of the room whose negotiation opened it, the frames its channel received
+     * meanwhile, in their order, and its deadline. */
     struct second_connection {
         std::pmr::string peer;
+        std::pmr::string negotiated;
         std::shared_ptr<backend::peer_connection> pc;
         std::shared_ptr<backend::data_channel> channel;
         std::pmr::deque<backend::bytes> frames;
@@ -346,10 +353,11 @@ private:
     // NOLINTBEGIN(performance-unnecessary-value-param): sinks, moved on
     std::shared_ptr<connection> share_or_adopt(std::string_view peer,
                                                std::shared_ptr<backend::peer_connection> pc,
-                                               std::shared_ptr<backend::data_channel> channel) {
+                                               std::shared_ptr<backend::data_channel> channel,
+                                               std::string_view negotiated) {
         // NOLINTEND(performance-unnecessary-value-param)
         if (auto existing = find(peer)) {
-            hold_or_close(peer, *existing, std::move(pc), std::move(channel));
+            hold_or_close(peer, *existing, std::move(pc), std::move(channel), negotiated);
             return existing;
         }
         const auto weak = weak_from_this();
@@ -402,7 +410,7 @@ private:
         for (const auto& [token, e] : rooms_) {
             tokens.emplace_back(token);
         }
-        c->start(tokens);
+        c->start(tokens, negotiated);
         return c;
     }
 
@@ -412,10 +420,11 @@ private:
     // NOLINTBEGIN(performance-unnecessary-value-param): sinks, moved on
     void hold_or_close(std::string_view peer, const connection& first,
                        std::shared_ptr<backend::peer_connection> pc,
-                       std::shared_ptr<backend::data_channel> channel) {
+                       std::shared_ptr<backend::data_channel> channel,
+                       std::string_view negotiated) {
         // NOLINTEND(performance-unnecessary-value-param)
         if (!first.used() && !seconds_.contains(peer)) {
-            hold_second(peer, std::move(pc), std::move(channel));
+            hold_second(peer, std::move(pc), std::move(channel), negotiated);
             return;
         }
         channel->set_handlers({});
@@ -447,10 +456,11 @@ private:
      * follows its reset at once: Chrome fails a send made in between and closes the channel with
      * that failure, which Trystero JS reports as a peer error. */
     void hold_second(std::string_view peer, std::shared_ptr<backend::peer_connection> pc,
-                     std::shared_ptr<backend::data_channel> channel) {
+                     std::shared_ptr<backend::data_channel> channel, std::string_view negotiated) {
         auto second = std::allocate_shared<second_connection>(
             allocator(), second_connection{
                              .peer = std::pmr::string(peer, memory_),
+                             .negotiated = std::pmr::string(negotiated, memory_),
                              .pc = std::move(pc),
                              .channel = std::move(channel),
                              .frames = std::pmr::deque<backend::bytes>(memory_),
@@ -539,7 +549,8 @@ private:
         }
         log_("webrtc", "the second connection with ", peer,
              " replaces the first: the peer keeps it");
-        const auto replacement = share_or_adopt(peer, second->pc, second->channel);
+        const auto replacement =
+            share_or_adopt(peer, second->pc, second->channel, second->negotiated);
         if (first) {
             first->end("the peer keeps the second connection");
         }
@@ -598,7 +609,7 @@ private:
                 second->deadline.reset();
                 frames = std::move(second->frames);
                 log_("webrtc", "the second connection with ", peer, " replaces the first");
-                replacement = share_or_adopt(peer, second->pc, second->channel);
+                replacement = share_or_adopt(peer, second->pc, second->channel, second->negotiated);
             } else {
                 log_("webrtc", "the second connection with ", peer, " closed: the first ended");
                 close_second(*second);

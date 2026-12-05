@@ -73,7 +73,11 @@ class binding;  // NOLINT(cppcoreguidelines-virtual-class-destructor)
  * connection, and its presence for a room comes once per connection, which a page can lose, since
  * Chrome drops what a page sends on an answering channel as it opens (its log says "Send failed
  * INVALID_STATE"). Without it the room would never bind the remote, whose frames of the room keep
- * coming.
+ * coming. For the same loss, the room whose negotiation made the connection counts as advertised
+ * from the start (`start`): the remote answered or offered in that room's signaling, and a page
+ * whose presence and handshake frames were lost sends nothing more of that room once a kick ends
+ * its binding, so that the room's rebinding over the live connection would wait for an
+ * advertisement that never comes.
  *
  * Tip: it holds plain pointers to its bindings, which remove themselves before they go, so that it
  * keeps nothing of a room's resource after the room has ended.
@@ -116,8 +120,9 @@ public:
     connection& operator=(const connection&) = delete;
 
     /** Takes over the channel's and the connection's events, which replaces the handlers a room's
-     * negotiation set, and advertises `tokens`. */
-    void start(std::span<const std::string_view> tokens) {
+     * negotiation set, records `negotiated`, the token of the room whose negotiation made this
+     * connection, as the remote's advertisement, and advertises `tokens`. */
+    void start(std::span<const std::string_view> tokens, std::string_view negotiated) {
         const auto weak = weak_from_this();
         const std::pmr::polymorphic_allocator<> allocator(memory_);
         channel_->set_handlers({
@@ -167,6 +172,7 @@ public:
                     },
                 },
         });
+        remote_tokens_.emplace(negotiated);
         for (const auto token : tokens) {
             send_presence(token, true);
         }
@@ -185,8 +191,8 @@ public:
     /** How many frames are kept for rooms not bound yet. */
     [[nodiscard]] std::size_t kept_count() const { return kept_.size(); }
 
-    /** Whether the remote advertises the room of `token`: by its presence, or by a room frame of
-     * the token that the app kept. */
+    /** Whether the remote advertises the room of `token`: by its presence, by a room frame of the
+     * token that the app kept, or by the negotiation of that room that made this connection. */
     [[nodiscard]] bool advertised(std::string_view token) const {
         return remote_tokens_.contains(token);
     }

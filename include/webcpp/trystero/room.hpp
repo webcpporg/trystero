@@ -1196,7 +1196,7 @@ private:
             return;
         }
         const std::pmr::string peer(peer_view, memory_);
-        const auto c = app_->adopt(peer, std::move(pc), std::move(channel));
+        const auto c = app_->adopt(peer, std::move(pc), std::move(channel), token_);
         // Adoption logs synchronously: the sink may leave or destroy this room, or end the
         // connection. A farewell still counts as leaving and must not gain a new binding.
         if (left_) {
