@@ -84,6 +84,7 @@ int main() {
     state s;
     // A connection whose channel is open from the start, and which the test reaches as
     // lastChannel.
+    // clang-format off
     EM_ASM({
         globalThis.RTCPeerConnection = class {
             constructor() {
@@ -105,6 +106,7 @@ int main() {
             close() {}
         };
     });
+    // clang-format on
     s.connection = s.backend.make_peer_connection({}, &s.memory);
     webcpp::test::require(BOOST_TEST(s.connection != nullptr));
     s.wrapper = s.connection->create_data_channel("data");

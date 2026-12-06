@@ -95,6 +95,7 @@ void met(page& p) {
         return;
     }
     // A function expression: clang-format splits an arrow function's => into = >.
+    // clang-format off
     EM_ASM({
         setTimeout(
             function() {
@@ -105,6 +106,7 @@ void met(page& p) {
             },
             0);
     });
+    // clang-format on
 }
 
 /** Joins a room of each app, and sets their handlers. */

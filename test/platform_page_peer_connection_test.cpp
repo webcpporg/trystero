@@ -71,10 +71,12 @@ std::size_t held() {
 
 /** Runs node's garbage collector, exposed for this test. */
 void collect() {
+    // clang-format off
     EM_ASM({
         require('v8').setFlagsFromString('--expose-gc');
         require('vm').runInNewContext('gc')();
     });
+    // clang-format on
 }
 
 /** Once a collection released a connection, the backend makes one again; until then, it collects
@@ -105,15 +107,18 @@ int main() {
     BOOST_TEST(s.backend.make_peer_connection({}, memory) == nullptr);
 
     // One whose constructor throws, as a browser's does at its limit of connections.
+    // clang-format off
     EM_ASM({
         globalThis.RTCPeerConnection = class {
             constructor() { throw new DOMException('too many connections', 'OperationError'); }
         };
     });
+    // clang-format on
     BOOST_TEST(s.backend.make_peer_connection({}, memory) == nullptr);
     BOOST_TEST_EQ(held(), 0);
 
     // One that is made, whose createDataChannel throws, as a closed connection's does.
+    // clang-format off
     EM_ASM({
         globalThis.RTCPeerConnection = class {
             constructor() {
@@ -126,6 +131,7 @@ int main() {
             close() {}
         };
     });
+    // clang-format on
     {
         const auto pc = s.backend.make_peer_connection({}, memory);
         if (BOOST_TEST(pc != nullptr)) {
