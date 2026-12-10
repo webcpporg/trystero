@@ -166,6 +166,7 @@ void advance(program& p, const val& argument) {
         }
         p.doomed.reset();
         // The page calls the function it kept, then the next.
+        // clang-format off
         EM_ASM({
             setTimeout(
                 function() {
@@ -174,6 +175,7 @@ void advance(program& p, const val& argument) {
                 },
                 0);
         });
+        // clang-format on
         return;
     }
     BOOST_TEST_EQ(p.seen_n, 2);
