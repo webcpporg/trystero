@@ -43,7 +43,7 @@ pinned sources:
 | the platform backend natively, through webcpp::webrtc
 | `/webcpp/third_party//libdatachannel`, built from `third_party/libs/libdatachannel`
 
-| OpenSSL 3.5.9
+| OpenSSL 3.5.10
 | the platform backend natively: its WebRTC, its relays' TLS, its sealer and
   its randomness
 | `/webcpp/third_party//openssl`, shared by the Asio, Beast and Trystero build graphs
