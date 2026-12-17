@@ -1,7 +1,7 @@
 # trystero
 
 trystero is a header-only port of [Trystero](https://github.com/dmotz/trystero)
-0.26.0's serverless WebRTC rooms for C++20, one of the libraries of
+0.26.0's serverless WebRTC rooms for C++23, one of the libraries of
 [webcpp](https://github.com/webcpporg/webcpp). Peers find each other over
 public Nostr relays and exchange messages directly, over WebRTC data channels.
 The wire is Trystero's: a room joined from C++ and the same room joined from
