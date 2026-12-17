@@ -790,8 +790,7 @@ void sealed_offers_that_fail_at_once_are_bounded() {
     auto c = app_config("zzzzzzzzzzzzzzzzzzzz");
     std::size_t refusals = 0;
     c.log = [&](std::string_view /*category*/, std::string_view text) {
-        refusals +=
-            text.find(" connections were made in the last ") != std::string_view::npos ? 1 : 0;
+        refusals += text.contains(" connections were made in the last ") ? 1 : 0;
     };
     trystero::app a_app(f.io.get_executor(), f.net, std::move(c));
     const auto a = join(a_app, "churn");
@@ -1484,7 +1483,7 @@ void async_receive_works_in_a_coroutine() {
     std::vector<std::string> seen;
     asio::co_spawn(
         f.io,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             for (std::size_t i = 0; i < 2; ++i) {
                 auto [ec, value, info] =
                     co_await inbox.async_receive(asio::as_tuple(asio::use_awaitable));

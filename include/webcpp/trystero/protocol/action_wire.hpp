@@ -144,8 +144,7 @@ inline void set_f64(bytes& out, std::size_t at, double value) {
  * @return Whether it is valid.
  */
 inline bool valid_action_name(std::string_view name) {
-    return !name.empty() && name.size() <= max_action_name_bytes &&
-           name.find('\0') == std::string_view::npos;
+    return !name.empty() && name.size() <= max_action_name_bytes && !name.contains('\0');
 }
 
 /**

@@ -355,7 +355,7 @@ void corrupt_r2_responses(two_apps& t) {
     t.f.net.filter = [&t](std::size_t, std::size_t to, std::span<const std::uint8_t> frame) {
         const std::string_view text(reinterpret_cast<const char*>(frame.data()), frame.size());
         if (internal_name(frame, "r2") == "@_hsdata" &&
-            text.find(R"("__trystero_pw":"response")") != std::string_view::npos) {
+            text.contains(R"("__trystero_pw":"response")")) {
             t.f.net.inject(to, internal_frame("r2", "@_hsdata",
                                               R"({"__trystero_pw":"response","h":"incorrect"})"));
             return trystero::test::memory_network::verdict::drop;
@@ -882,9 +882,8 @@ void the_farewell_binds_nothing() {
         f.net.open(made[1]);
         BOOST_TEST(run_until(f, [&] { return left; }));
         webcpp::trystero::test::advance(f, 1s);
-        BOOST_TEST(std::ranges::none_of(a_log, [](const std::string& line) {
-            return line.find(" adopted") != std::string::npos;
-        }));
+        BOOST_TEST(std::ranges::none_of(
+            a_log, [](const std::string& line) { return line.contains(" adopted"); }));
         BOOST_TEST(b2.peers().empty());
         BOOST_TEST(run_until(f, [&] { return f.net.live_connections() == 0; }, 1s));
     }
@@ -906,9 +905,8 @@ void the_last_user_closes_every_connection() {
     webcpp::test::require(BOOST_TEST(
         run_until(f, [&] { return a1->peers().size() == 1 && a2->peers().size() == 1; })));
     const auto ended = [&a_log] {
-        return std::ranges::count_if(a_log, [](const std::string& line) {
-            return line.find(" ended: ") != std::string::npos;
-        });
+        return std::ranges::count_if(
+            a_log, [](const std::string& line) { return line.contains(" ended: "); });
     };
     a.reset();
     a1.reset();
@@ -1333,7 +1331,7 @@ void a_kept_leave_discards_what_came_before() {
     BOOST_TEST(t.a_rooms[1].peers().empty());  // refused, and kept
     BOOST_TEST(run_until(t.f, [&] { return t.all_joined(); }, 11s));
     const auto gone = std::ranges::count_if(
-        a_log, [](const std::string& line) { return line.find(" gone: ") != std::string::npos; });
+        a_log, [](const std::string& line) { return line.contains(" gone: "); });
     BOOST_TEST_EQ(gone, 1);
 }
 
@@ -1387,7 +1385,7 @@ void crossed_connections_recover() {
     BOOST_TEST(f.net.steady_now() - opened <= 15s);
     BOOST_TEST(run_until(f, [&] { return f.net.live_connections() == 2U; }));
     BOOST_TEST(std::ranges::none_of(
-        a_log, [](const std::string& line) { return line.find(" gone: ") != std::string::npos; }));
+        a_log, [](const std::string& line) { return line.contains(" gone: "); }));
 }
 
 // A native channel can close on its transport thread during the adoption log, before the
@@ -1876,8 +1874,7 @@ void a_handshake_message_past_its_bound_fails() {
                 return trystero::test::memory_network::verdict::deliver;
             }
             const std::string_view text(reinterpret_cast<const char*>(frame.data()), frame.size());
-            if (from == t.f.net.peer_of(e.a()) &&
-                text.find(R"("__trystero_pw":"response")") != std::string_view::npos) {
+            if (from == t.f.net.peer_of(e.a()) && text.contains(R"("__trystero_pw":"response")")) {
                 ++proofs;
             }
             return trystero::test::memory_network::verdict::drop;

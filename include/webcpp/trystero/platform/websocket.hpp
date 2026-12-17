@@ -187,7 +187,7 @@ inline bool forbidden_in_host(std::string_view name) {
     constexpr std::string_view forbidden = "#%/:<>?@[\\]^|";
     return std::ranges::any_of(name, [forbidden](char c) {
         const auto byte = static_cast<unsigned char>(c);
-        return byte <= 0x20U || byte >= 0x7FU || forbidden.find(c) != std::string_view::npos;
+        return byte <= 0x20U || byte >= 0x7FU || forbidden.contains(c);
     });
 }
 

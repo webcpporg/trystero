@@ -272,7 +272,7 @@ private:
 
     /** Calls `done` with `failure` after the call, on the executor. */
     void fail(done_handler done, trystero::error failure) {
-        trystero::detail::post(ex_, memory_, [done = std::move(done), failure]() mutable {
+        trystero::detail::post(ex_, memory_, [done = std::move(done), failure] mutable {
             done(make_error_code(failure), {});
         });
     }
@@ -351,7 +351,7 @@ private:
     void wait_for_key(waiting_operation op) {
         const std::weak_ptr<sealer> weak = weak_from_this();
         if (state_ == key_state::failed) {
-            trystero::detail::post(ex_, memory_, [weak, op = std::move(op)]() mutable {
+            trystero::detail::post(ex_, memory_, [weak, op = std::move(op)] mutable {
                 if (const auto self = weak.lock()) {
                     op(*self, false);
                 }
@@ -469,7 +469,7 @@ private:
     void complete(done_handler done, backend::error_code ec, std::pmr::string text) {
         trystero::detail::post(
             ex_, memory_,
-            [done = std::move(done), ec, text = std::move(text)]() mutable { done(ec, text); });
+            [done = std::move(done), ec, text = std::move(text)] mutable { done(ec, text); });
     }
 
     void complete(done_handler done, error e) {

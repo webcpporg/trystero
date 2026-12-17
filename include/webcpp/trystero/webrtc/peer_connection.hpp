@@ -294,7 +294,7 @@ public:
                                 handler<void(backend::error_code)> done) override {
         const auto kind = type_of(type);
         if (!kind) {
-            post([done = std::move(done)]() mutable {
+            post([done = std::move(done)] mutable {
                 done(make_error_code(error::backend_failure));
             });
             return;
@@ -325,7 +325,7 @@ public:
             document.has_value() ? document->root() : protocol::json::const_value();
         const protocol::json::const_value text = object["candidate"];
         if (!object.is_object() || !text.is_string()) {
-            post([done = std::move(done)]() mutable {
+            post([done = std::move(done)] mutable {
                 done(make_error_code(error::backend_failure));
             });
             return;

@@ -933,7 +933,7 @@ public:
             const auto allocator = webcpp::asio::get_associated_allocator(handler);
             post_handler(ex_, webcpp::asio::bind_allocator(
                                   allocator, [handler = std::forward<Handler>(handler),
-                                              ... args = std::forward<Args>(args)]() mutable {
+                                              ... args = std::forward<Args>(args)] mutable {
                                       std::move(handler)(std::move(args)...);
                                   }));
             return;
@@ -1082,7 +1082,7 @@ private:
     }
 
     void post_call(const std::shared_ptr<message_handler>& handler, incoming m) {
-        post([handler, m = std::move(m)]() mutable { (*handler)(m); });
+        post([handler, m = std::move(m)] mutable { (*handler)(m); });
     }
 
     void report(std::string_view peer, boost::system::error_code ec, std::string_view what) {

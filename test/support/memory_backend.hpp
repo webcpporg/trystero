@@ -143,7 +143,7 @@ public:
      * empty queue and runs it first. */
     void expire() {
         key_.reset();
-        post_in(io_, memory_, [fire = std::move(fire_)]() mutable { fire(); });
+        post_in(io_, memory_, [fire = std::move(fire_)] mutable { fire(); });
     }
 
 private:
@@ -561,7 +561,7 @@ public:
 
     void set_local_description(
         handler<void(backend::error_code, std::string_view, std::string_view)> done) override {
-        post_in(io_, memory_, [self = shared_from_this(), done = std::move(done)]() mutable {
+        post_in(io_, memory_, [self = shared_from_this(), done = std::move(done)] mutable {
             if (self->closed_) {
                 done(make_error_code(error::backend_failure), {}, {});
                 return;
@@ -587,7 +587,7 @@ public:
                                 handler<void(backend::error_code)> done) override {
         post_in(io_, memory_,
                 [self = shared_from_this(), sdp = std::pmr::string(sdp_view, memory_),
-                 done = std::move(done)]() mutable {
+                 done = std::move(done)] mutable {
                     std::size_t remote = 0;
                     const bool ours =
                         sdp.starts_with("mem:") &&
@@ -606,7 +606,7 @@ public:
     void add_ice_candidate(std::string_view candidate,
                            handler<void(backend::error_code)> done) override {
         candidates_received.emplace_back(candidate);
-        post_in(io_, memory_, [done = std::move(done)]() mutable { done({}); });
+        post_in(io_, memory_, [done = std::move(done)] mutable { done({}); });
     }
 
     bool has_remote_description() const override { return remote_id_.has_value(); }
@@ -987,7 +987,7 @@ inline void memory_data_channel::receive(backend::bytes frame) {
         early_.push_back(std::move(frame));
         return;
     }
-    post_in(io_, memory_, [self = shared_from_this(), frame = std::move(frame)]() mutable {
+    post_in(io_, memory_, [self = shared_from_this(), frame = std::move(frame)] mutable {
         if (self->open_ && self->h_.message) {
             self->h_.message(std::move(frame));
         }
@@ -1220,7 +1220,7 @@ public:
     static void complete(webcpp::asio::io_context& io, std::pmr::memory_resource* memory, bool ours,
                          std::pmr::string plain,
                          handler<void(backend::error_code, std::string_view)> done) {
-        post_in(io, memory, [ours, plain = std::move(plain), done = std::move(done)]() mutable {
+        post_in(io, memory, [ours, plain = std::move(plain), done = std::move(done)] mutable {
             done(ours ? backend::error_code{} : make_error_code(error::wrong_password), plain);
         });
     }
@@ -1232,7 +1232,7 @@ public:
             std::span(reinterpret_cast<const std::uint8_t*>(plaintext.data()), plaintext.size()),
             memory_);
         post_in(io_, memory_,
-                [text = std::move(text), done = std::move(done)]() mutable { done({}, text); });
+                [text = std::move(text), done = std::move(done)] mutable { done({}, text); });
     }
 
     void open(std::string_view sealed,

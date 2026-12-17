@@ -55,7 +55,7 @@
 #include <emscripten/heap.h>
 #include <poll.h>
 #include <sys/select.h>
-#elif defined(__APPLE__)
+#elifdef __APPLE__
 #include <malloc/malloc.h>
 #endif
 
@@ -136,7 +136,7 @@ void count_this_thread() noexcept {
 // allocator, which none of the hooks below sees, so a build with it counts none.
 #ifdef __SANITIZE_ADDRESS__
 #define WEBCPP_TEST_TRYSTERO_ADDRESS_SANITIZER 1
-#elif defined(__has_feature)
+#elifdef __has_feature
 #if __has_feature(address_sanitizer)
 #define WEBCPP_TEST_TRYSTERO_ADDRESS_SANITIZER 1
 #endif
@@ -291,7 +291,7 @@ extern "C" int select(int nfds, fd_set* readfds, fd_set* writefds, fd_set* excep
 }
 #endif
 
-#elif defined(__APPLE__)
+#elifdef __APPLE__
 #define WEBCPP_TEST_TRYSTERO_COUNTS_C_ALLOCATIONS 1
 
 // libsystem_malloc's hook, which it calls on every allocation and release: a global of its own,
@@ -373,7 +373,7 @@ void untrack(const void* pointer) noexcept {
 void* take(std::size_t size, std::size_t alignment) {
 #ifdef _MSC_VER
     return _aligned_malloc(size, alignment);
-#elif defined(WEBCPP_TEST_C_MEMALIGN)
+#elifdef WEBCPP_TEST_C_MEMALIGN
     return WEBCPP_TEST_C_MEMALIGN(alignment, size);
 #else
     inside_operator_new = true;
@@ -389,7 +389,7 @@ void release(void* pointer) noexcept {
     }
 #ifdef _MSC_VER
     _aligned_free(pointer);
-#elif defined(WEBCPP_TEST_C_FREE)
+#elifdef WEBCPP_TEST_C_FREE
     WEBCPP_TEST_C_FREE(pointer);
 #else
     inside_operator_new = true;

@@ -102,7 +102,7 @@ public:
     void set_local_description(
         trystero::handler<void(backend::error_code, std::string_view, std::string_view)> done)
         override {
-        post_in(io_, memory(), [self = shared_from_this(), done = std::move(done)]() mutable {
+        post_in(io_, memory(), [self = shared_from_this(), done = std::move(done)] mutable {
             done({}, "answer", self->answer_);
             post_in(self->io_, memory(), [self] {
                 if (self->h_.ice_candidate) {
@@ -116,12 +116,12 @@ public:
                                 trystero::handler<void(backend::error_code)> done) override {
         remote_type = type;
         remote_sdp = sdp;
-        post_in(io_, memory(), [done = std::move(done)]() mutable { done({}); });
+        post_in(io_, memory(), [done = std::move(done)] mutable { done({}); });
     }
 
     void add_ice_candidate(std::string_view /*candidate_json*/,
                            trystero::handler<void(backend::error_code)> done) override {
-        post_in(io_, memory(), [done = std::move(done)]() mutable { done({}); });
+        post_in(io_, memory(), [done = std::move(done)] mutable { done({}); });
     }
 
     [[nodiscard]] bool has_remote_description() const override { return !remote_sdp.empty(); }
@@ -209,7 +209,7 @@ private:
         if (!text) {
             ++unknown;
         }
-        post_in(io_, memory(), [text = std::move(text), done = std::move(done)]() mutable {
+        post_in(io_, memory(), [text = std::move(text), done = std::move(done)] mutable {
             if (text) {
                 done({}, *text);
             } else {

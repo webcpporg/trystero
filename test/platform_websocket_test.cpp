@@ -279,7 +279,7 @@ struct hostile_server {
             if (what == misbehaviour::binary_then_text) {
                 asio::co_spawn(
                     ws->get_executor(),
-                    [ws]() -> asio::awaitable<void> {
+                    [ws] -> asio::awaitable<void> {
                         ws->binary(true);
                         auto [binary, binary_size] =
                             co_await ws->async_write(asio::buffer(std::string_view("binary")),
@@ -296,7 +296,7 @@ struct hostile_server {
             }
             asio::co_spawn(
                 ws->get_executor(),
-                [ws]() -> asio::awaitable<void> {
+                [ws] -> asio::awaitable<void> {
                     const std::string text(trystero::protocol::max_relay_message_bytes + 1, 'x');
                     ws->text(true);
                     co_await ws->async_write(asio::buffer(text),
