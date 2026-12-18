@@ -74,8 +74,8 @@ on both. Every name is in the namespace `webcpp::trystero`.
 [#trystero-overview-requirements]
 === Requirements
 
-* A {cpp}20 compiler.
-* Boost 1.92: Asio, Assert, Charconv and JSON (whose definitions
+* A {cpp}23 compiler.
+* Boost 1.93: Asio, Assert, Charconv and JSON (whose definitions
   webcpp::document links, its parser and its numbers), Circular Buffer,
   Container (its `pmr` base class), Endian, Hash2, System and Unordered for
   the rooms; URL for the platform backend's relays, and Beast for them

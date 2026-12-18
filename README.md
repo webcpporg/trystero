@@ -1,7 +1,7 @@
 # trystero
 
 trystero is a header-only port of [Trystero](https://github.com/dmotz/trystero)
-0.26.0's serverless WebRTC rooms for C++20, one of the libraries of
+0.26.0's serverless WebRTC rooms for C++23, one of the libraries of
 [webcpp](https://github.com/webcpporg/webcpp). Peers find each other over
 public Nostr relays and exchange messages directly, over WebRTC data channels.
 The wire is Trystero's: a room joined from C++ and the same room joined from
@@ -273,7 +273,7 @@ the workspace directory of step 2 unless it says otherwise.
 ### 1. Install the tools
 
 git, CMake 3.21 or newer, clang (the Xcode command line tools), Python 3,
-Node, Perl, Make, Boost 1.92 and b2:
+Node, Perl, Make, Boost 1.93 and b2:
 
 ```sh
 brew install cmake boost boost-build node
@@ -323,7 +323,7 @@ worker threads. The supplied examples and tests declare it already.
 ```sh
 cat > user-config.jam <<EOF
 using clang ;
-using boost : 1.92 : <include>$(brew --prefix boost)/include <library>$(brew --prefix boost)/lib ;
+using boost : 1.93 : <include>$(brew --prefix boost)/include <library>$(brew --prefix boost)/lib ;
 using emscripten : : $PWD/emsdk/upstream/emscripten/em++
   : <archiver>$PWD/emsdk/upstream/emscripten/emar ;
 EOF
@@ -331,21 +331,25 @@ EOF
 
 ### 7. Build the quick start and the chat page
 
+The installer provides Boost 1.93.0 sources. Their version must match the
+headers configured above.
+
 ```sh
 cd webcpp
+bash tools/ci/actions/boost/install.sh source .local/boost-source
 b2 --user-config=../user-config.jam libs/trystero/example//quick_start
 b2 --user-config=../user-config.jam toolset=emscripten libs/trystero/example/chat//site
 ```
 
-The first command builds the quick start and runs it once over a Nostr relay
+The first b2 command builds the quick start and runs it once over a Nostr relay
 of its own on 127.0.0.1, which Node runs with the packages
 `libs/trystero/test/oracle` pins, installed by npm at the first run; it
 passes when the program prints its `.expected`. The first build also
 compiles OpenSSL, libdatachannel, and Boost.JSON's and Boost.Charconv's
 definitions, which webcpp::document uses, and the first emscripten build
 Emscripten's system libraries, which takes a few minutes.
-The second command ends by printing the chat site's directory,
-`bin/libs/trystero/example/chat/emscripten-6.0.11/debug/address-model-32/cxxstd-20-iso/link-static/target-os-none/site`,
+The second b2 command ends by printing the chat site's directory,
+`bin/libs/trystero/example/chat/emscripten-6.0.11/debug/address-model-32/cxxstd-23-iso/link-static/target-os-none/site`,
 which holds `index.html`, `chat-program.js` and its WebAssembly,
 `chat-program-60-d-jspi.wasm`, named after webcpp::asio's suspension
 variant: JSPI, which Chrome 137 and later run; `webcpp-suspend=asyncify`

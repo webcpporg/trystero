@@ -2,10 +2,10 @@
     "key": "trystero",
     "name": "trystero",
     "authors": ["R"],
-    "description": "Serverless WebRTC rooms for C++20 over webcpp::webrtc, wire compatible with Trystero.",
+    "description": "Serverless WebRTC rooms for C++23 over webcpp::webrtc, wire compatible with Trystero.",
     "category": ["Concurrent", "IO"],
     "maintainers": ["R <github.overboard312@passmail.net>"],
-    "cxxstd": "20",
+    "cxxstd": "23",
     "port-of": {
         "name": "Trystero",
         "language": "JavaScript",
