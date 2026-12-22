@@ -364,10 +364,16 @@ The shared-connection scenarios run in both lanes:
 . A held handshake frame recovers in both id orders after one timeout,
   without a false password report; the other room keeps exchanging.
 
-The {cpp} peers accept `room2Delay` and `room3Delay` in milliseconds; the JS
-page also accepts `room2Delay`. These delayed joins establish the first room
-before a shared-binding scenario begins;
-the proof-pacing scenario first authenticates the shared password domain,
+Both {cpp} peers accept `room2Delay` and `room3Delay` in milliseconds.
+The JS page also accepts `room2Delay`. The three-room scenario uses
+`deferRoom3` on the {cpp} side so that the first two rooms can negotiate
+concurrently. Within 60 seconds both rooms must exchange their payloads
+in both directions and share one connected transport. Only then does
+the driver request the third join with `join-third` on native or
+`window.join3()` in the browser. Neither peer may create another
+connection for this join.
+
+The proof-pacing scenario first authenticates the shared password domain,
 then corrupts room proofs after the initial announcement burst.
 
 The adoption scenarios allow a crossed pair of connections to resolve, but

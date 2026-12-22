@@ -7,7 +7,8 @@
 // The C++ side of the interop test: a page that joins a room with the library, built for the
 // browser. The driver (run.mjs) configures it through the URL and reads what happened from
 // `window.events`. Its main starts the peer and runs the io_context for the page's life, under a
-// work guard; the driver's one call, `window.leave`, a `platform::page_call`, only posts to it.
+// work guard. The driver's calls, `window.leave` and `window.join3`, post to it via
+// `platform::page_call`.
 //
 // | Query parameter | Meaning                                                            |
 // | app, room       | the app id and room id                                             |
@@ -19,6 +20,7 @@
 // | room3           | a third room of the same app, optional                             |
 // | room2Delay      | the ms before joining room2, optional (0)                          |
 // | room3Delay      | the ms before joining room3, optional (0)                          |
+// | deferRoom3      | wait for window.join3 instead of the room3 timer, optional         |
 // | idle            | the app's idle_timeout in ms, optional (123,333)                   |
 // | handshake       | every room's handshake_timeout in ms, optional (10,000)            |
 // | ping2           | any value: ping each peer of room2 every second, optional          |
@@ -411,7 +413,7 @@ void start() {
         app.second_delay->start(millis(param("room2Delay"), std::chrono::milliseconds(0)),
                                 [] { join_extra(the_page().second, param("room2")); });
     }
-    if (!param("room3").empty()) {
+    if (!param("room3").empty() && param("deferRoom3").empty()) {
         app.third_delay = app.backend.make_timer(std::pmr::get_default_resource());
         app.third_delay->start(millis(param("room3Delay"), std::chrono::milliseconds(0)),
                                [] { join_extra(the_page().third, param("room3")); });
@@ -437,10 +439,17 @@ int main() {
     page& app = the_page();
     // Between the driver's calls the page may have no work: the guard keeps the run going.
     const auto guard = webcpp::asio::make_work_guard(app.io);
-    // The driver's one call, a function of webcpp::asio's bridge that posts the leave.
+    // Both driver calls post their work on the page's executor.
     const trystero::platform::page_call leave_call(app.io.get_executor(),
                                                    [](const val& /*argument*/) { leave(); });
     val::global("window").set("leave", leave_call.function());
+    const trystero::platform::page_call join_third(
+        app.io.get_executor(), [](const val& /*argument*/) {
+            if (!the_page().third.room && !param("deferRoom3").empty() && !param("room3").empty()) {
+                join_extra(the_page().third, param("room3"));
+            }
+        });
+    val::global("window").set("join3", join_third.function());
     start();
     app.io.run();  // lint-run: the page's program, suspended into the browser's event loop
 }

@@ -199,6 +199,7 @@ const openPage = async (path, label) => {
         problems,
         events: async () => (await evaluate('window.events ?? []')) ?? [],
         log: async () => (await evaluate("document.getElementById('log')?.innerText ?? ''")) ?? '',
+        joinThird: () => evaluate('window.join3()'),
         leave: () => evaluate('window.leave()'),
         leaveRoom: () => evaluate('window.leave()'),
         value: (expression, ms) => evaluate(expression, ms),
@@ -245,6 +246,7 @@ const openNative = (params, label) => {
         events: async () => events,
         log: async () => lines.join('\n'),
         value: async () => undefined,
+        joinThird: async () => child.stdin.write('join-third\n'),
         leave: async () => child.stdin.write('leave\n'),
         leaveRoom: async () => child.stdin.write('leave-room\n'),
         replace: async () => child.stdin.write('replace\n'),
@@ -658,14 +660,20 @@ const roomComplete = (events, which, file) => {
 }
 // What each side did with connections: the C++ peer's made (Chromium's count in cpp.html, or the native backend's
 // made-connection events) and adopted (its app's log), the page's made and connected (its RTCPeerConnection wrapper).
-const connectionCounts = async (cpp, cppKind, js) => ({
-    cppMade: cppKind === 'native'
-        ? (await cpp.events()).filter(e => e.kind === 'made-connection').length
-        : await cpp.value('window.madePeerConnections'),
-    cppAdopted: (await cpp.events()).filter(e => e.kind === 'adopted').length,
-    jsMade: await js.value('window.connectionStates().length'),
-    jsConnected: await js.value("window.connectionStates().filter(s => s === 'connected').length"),
-})
+const connectionCounts = async (cpp, cppKind, js) => {
+    const events = await cpp.events()
+    const states = await js.value('window.connectionStates()')
+    return {
+        cppMade: cppKind === 'native'
+            ? events.filter(e => e.kind === 'made-connection').length
+            : await cpp.value('window.madePeerConnections'),
+        cppAdopted: events.filter(e => e.kind === 'adopted').length,
+        jsMade: states.length,
+        jsConnected: states.filter(s => s === 'connected').length,
+        // The page retains connections in creation order, including the closed ones.
+        jsIndex: states.indexOf('connected'),
+    }
+}
 // Rooms that negotiate at once can meet the crossed race of S:2.4, where both sides lose both connections and meet
 // again: past this many connections on a side the scenario fails naming the counts, so that a livelock fails by name.
 const crossedBound = 4
@@ -683,11 +691,16 @@ const instants = async (count, ms) => {
     return seen
 }
 // The exchanges of the first room and of room2, both ways.
-const twoRoomsComplete = async (cpp, js) => {
-    const c = await cpp.events(), j = await js.events()
-    return exchangeComplete(inRoom(c, 'first'), false) && exchangeComplete(inRoom(j, 'first'), true) &&
-        roomComplete(c, 'second', fromJs) && roomComplete(j, 'second', fromCpp)
-}
+const bothExchanged = (c, j) =>
+    exchangeComplete(inRoom(c, 'first'), false) && exchangeComplete(inRoom(j, 'first'), true) &&
+    roomComplete(c, 'second', fromJs) && roomComplete(j, 'second', fromCpp)
+const twoRoomsComplete = async (cpp, js) => bothExchanged(await cpp.events(), await js.events())
+
+// A crossing may lead to a leave and rejoin. Only the current exchange in each room proves reuse.
+const currentExchanges = events => ['first', 'second', 'third'].flatMap(which => {
+    const history = inRoom(events, which)
+    return history.slice(history.findLastIndex(e => e.kind === 'peer-leave') + 1)
+})
 
 // 1. Two rooms on one connection, no password: both rooms' exchanges complete both ways; at the end the page holds
 // one connected RTCPeerConnection, and the C++ peer's app adopted one connection, or, when the page made more than one
@@ -707,26 +720,37 @@ const twoRoomsOneConnectionScenario = (name, cppKind) =>
         return null
     })
 
-// 2. Three rooms on one connection: the C++ peer joins room3 5 s after the others, over the connection already there
-// (by presence): room3 completes both ways, and no side makes a connection for it.
+// 2. A crossing or lost first frames can outlast a fixed delay. Give the first two rooms the same setup
+// bound as above. Only after both exchanges and the connection snapshot may C++ join room3 by presence.
 const threeRoomsScenario = (name, cppKind) =>
     scenario(name, async open => {
         const params = {room: room(), room2: room(), room3: room(), ...relayParams}
-        const cpp = await open(cppKind, {...params, room3Delay: 5000})
+        const cpp = await open(cppKind, {...params, deferRoom3: 1})
         const js = await open('js', params)
-        if (!(await until(() => twoRoomsComplete(cpp, js), 4500))) return 'the first two rooms did not complete before room3 joined'
-        const before = await connectionCounts(cpp, cppKind, js)
+        let before
+        const ready = await until(async () => {
+            const c = currentExchanges(await cpp.events()), j = currentExchanges(await js.events())
+            if (!bothExchanged(c, j)) return false
+            before = await connectionCounts(cpp, cppKind, js)
+            return overBound(before) || before.jsConnected === 1
+        }, 60_000)
+        if (!ready) return `the first two rooms did not complete on one connection in 60 s: ${JSON.stringify(before)}`
+        if (overBound(before)) return `past the bound of ${crossedBound} before room3: ${JSON.stringify(before)}`
         const joined3 = async () => inRoom(await cpp.events(), 'third').some(e => e.kind === 'joined')
+        if (await joined3()) return 'the C++ peer joined room3 before the driver requested it'
+        await cpp.joinThird()
         if (!(await until(joined3, 20_000))) return 'the C++ peer did not join room3'
-        const ok = await until(async () => (await twoRoomsComplete(cpp, js)) &&
-            roomComplete(await cpp.events(), 'third', fromJs) && roomComplete(await js.events(), 'third', fromCpp), 60_000)
+        const ok = await until(async () => {
+            const c = currentExchanges(await cpp.events()), j = currentExchanges(await js.events())
+            return bothExchanged(c, j) && roomComplete(c, 'third', fromJs) && roomComplete(j, 'third', fromCpp)
+        }, 60_000)
         const after = await connectionCounts(cpp, cppKind, js)
         const facts = `connections before room3 joined ${JSON.stringify(before)}, at the end ${JSON.stringify(after)}`
         if (overBound(after)) return `${facts}: past the bound of ${crossedBound}`
         if (!ok) return `the three rooms did not all complete in 60 s; ${facts}`
-        if (before.jsConnected !== 1) return `the connection was not up when the C++ peer joined room3; ${facts}`
         if (after.cppMade !== before.cppMade || after.jsMade !== before.jsMade) return `room3 made a connection; ${facts}`
-        return after.jsConnected === 1 ? null : `the page does not hold one connected connection; ${facts}`
+        if (after.jsConnected !== 1 || after.jsIndex !== before.jsIndex) return `room3 did not reuse the connection; ${facts}`
+        return null
     })
 
 // 3. A room the page joined first: the page joins room and room2; 15 s later the C++ peer joins room, then room2:

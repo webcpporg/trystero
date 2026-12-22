@@ -8,7 +8,7 @@
 // The driver (run.mjs) starts it with the room's parameters, reads one JSON event per line on
 // stdout, and writes "leave" on stdin to make it leave, "replace" to move a room of another room
 // id over the joined one with a receive pending, "leave-room" to leave the first room and go on,
-// or "abort" to make it die by a signal, as a crash does. Diagnostics go to
+// "join-third" to join a deferred room3, or "abort" to make it die by a signal. Diagnostics go to
 // stderr. Its peer connections are bound to 127.0.0.1, so that it meets the other peers of this
 // machine on the loopback alone, with no network beyond it.
 //
@@ -22,6 +22,7 @@
 // | --room3         | a third room of the same app, optional                             |
 // | --room2Delay    | the ms before joining room2, optional (0)                          |
 // | --room3Delay    | the ms before joining room3, optional (0)                          |
+// | --deferRoom3    | wait for join-third instead of the room3 timer, optional           |
 // | --idle          | the app's idle_timeout in ms, optional (123,333)                   |
 // | --handshake     | every room's handshake_timeout in ms, optional (10,000)            |
 // | --delayOpen     | defer native open delivery while transport messages arrive, optional |
@@ -464,6 +465,7 @@ struct command_reader {
     boost::asio::posix::stream_descriptor input;
     boost::asio::streambuf line;
     std::function<void()> read_again;
+    std::unique_ptr<extra_room> third;
 
     command_reader(boost::asio::io_context& context, trystero::app& application,
                    trystero::room& joined, std::map<std::string, std::string>& arguments)
@@ -474,10 +476,20 @@ struct command_reader {
           input(context, ::dup(STDIN_FILENO)),
           read_again([this] { read(); }) {}
 
+    void join_third() {
+        if (!third && !args["room3"].empty()) {
+            third = std::make_unique<extra_room>(app, "third", args["room3"], options_of(args));
+        }
+    }
+
     /** Whether another command should be read after this one. */
     bool handle(std::string_view command) {
         if (command.starts_with("abort")) {
             std::abort();
+        }
+        if (command.starts_with("join-third") && !args["deferRoom3"].empty()) {
+            join_third();
+            return true;
         }
         if (command.starts_with("leave-room")) {
             room.async_leave([](boost::system::error_code ec) {
@@ -601,13 +613,13 @@ int main(int argc, char* argv[]) {
             }
         });
     }
-    std::unique_ptr<extra_room> third;
+    command_reader commands(io, app, room, args);
     boost::asio::steady_timer third_delay(io);
-    if (!args["room3"].empty()) {
+    if (!args["room3"].empty() && args["deferRoom3"].empty()) {
         third_delay.expires_after(millis(args["room3Delay"], std::chrono::milliseconds(0)));
         third_delay.async_wait([&](boost::system::error_code ec) {
             if (!ec) {
-                third = std::make_unique<extra_room>(app, "third", args["room3"], options_of(args));
+                commands.join_third();
             }
         });
     }
@@ -616,7 +628,6 @@ int main(int argc, char* argv[]) {
         pinger.ping();
     }
 
-    command_reader commands(io, app, room, args);
     commands.read();
     io.run();  // lint-run: a process whose purpose is network I/O, until "leave" stops it
 }
