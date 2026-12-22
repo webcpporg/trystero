@@ -16,58 +16,29 @@ of every version are on webcpp's index page.
 === Unreleased
 
 // tag::unreleased[]
-* *Breaking change:* Changed `native::` and `browser::` to one
-`platform::backend` (link `/webcpp/trystero//platform`), and a backend's
-`now_ms()` and `unix_seconds()` to `steady_now()` and `unix_now()`, of
-`std::chrono`.
-* *Breaking change:* Changed trystero's Asio to webcpp::asio; a page's `main`
-runs its `io_context` under a work guard, and calls in through
-`platform::page_call` of `platform/page.hpp`.
-* *Breaking change:* Changed JSON payloads to `webcpp::document::document`
-and `webcpp::document::pmr::document`, sent as `JSON.stringify` writes them,
-for `boost::json::value` and `json_resource`; `payload` has no copy
-assignment, and programs link Boost.Charconv too.
-* *Breaking change:* Changed relays to verify TLS in any verify mode, drop
-binary messages, and refuse URLs a page reads otherwise and TLS contexts a
-page cannot honour.
-* *Breaking change:* Changed `protocol::` to take webcpp::document's values,
-removing `json::parse` and `make_id`; `append_string` returns its error, and
-`proposal::size` is a `std::uint64_t`.
-* *Breaking change:* Changed libsecp256k1 to `/third_party//secp256k1`, with
-`webcpp-secp256k1-tables` for its tables and no `-sSECP256K1_ROOT`, and
-`app::join` to `+[[nodiscard]]+`.
-* Fixed relays hiding a genuine Nostr event, slowing rooms with colliding ids
-or making them read 8 MiB refusals, rooms dropping or piling up simultaneous
-offers, and MSVC 14.52 builds.
-* Added `room_options::max_json_document_bytes` for a received JSON payload;
-every JSON text is read in the room's resource within bounds, and a self id
-not UTF-8 is replaced by a random one.
-* Fixed unreachable IPv6 relays, signals unlike Trystero's, 32-bit receivers
-misreading 4 GiB offers, pages ignoring failing `crypto.getRandomValues` or
-dropping early frames, unbound rooms after lost presence, and crossed-connection
-peer errors.
-* Changed the quick start to one native program, and added programs showing
-differences beside Trystero JS's output.
+* *Breaking change:* Removed `room_config` in favor of `app_config` and `+[[nodiscard]]+`
+`app::join` with `room_options`, sharing connections within each app and requiring separate apps
+and IDs for different passwords.
+* *Breaking change:* Changed `native::` and `browser::` to `platform::backend` via
+`/webcpp/trystero//platform`, replacing `now_ms()` and `unix_seconds()` with `steady_now()` and
+`unix_now()` returning `std::chrono` time points.
+* *Breaking change:* Changed Trystero to webcpp::asio, requiring a work guard for the page's
+`io_context` and calls through `platform::page_call` from `platform/page.hpp`.
+* *Breaking change:* Changed `boost::json::value` and `json_resource` to
+`webcpp::document::document` and `webcpp::document::pmr::document` with `JSON.stringify` output,
+requiring Boost.Charconv linkage and removing payload copy assignment.
+* *Breaking change:* Changed `protocol::` to accept document values, removed `json::parse` and
+`make_id`, made `append_string` return errors and changed `proposal::size` to `std::uint64_t`.
+* *Breaking change:* Changed relays to verify TLS in every mode, drop binary messages and refuse
+inconsistent URLs and TLS contexts unsupported on pages.
+* *Breaking change:* Changed native builds to use `threading=multi`, pinned libdatachannel,
+shared source-built OpenSSL and `/third_party//secp256k1` with `webcpp-secp256k1-tables` in
+place of `-sSECP256K1_ROOT`.
+* Added `room_options::max_json_document_bytes` to bound incoming JSON in the room's memory
+resource, randomized invalid UTF-8 self IDs and supported `WEBCPP_NO_EXCEPTIONS` through
+webcpp's shared configuration.
+* Fixed Nostr and IPv6 relay failures, simultaneous and oversized offers, early frame loss,
+stalled negotiations, ignored `crypto.getRandomValues` errors, crossed connections, GCC
+callbacks and MSVC 14.52 builds.
+* Updated the quick start, changelog and examples comparing native and Trystero JS output.
 // end::unreleased[]
-
-[#trystero-changelog-0-1-0]
-=== webcpp 0.1.0
-
-// tag::0.1.0[]
-* Fixed native multiroom handoffs losing early presence frames, and
-  negotiations stalled by a channel closing before room binding.
-* Changed the native backend to build pinned libdatachannel sources and their
-dependencies through B2, sharing source-built OpenSSL with Asio and Beast.
-* Changed native builds to require `threading=multi`; the backend uses workers.
-* Fixed GCC compilation of native WebSocket coroutine callbacks.
-* Changed room construction to `app::join`, sharing connections between rooms.
-* *Breaking change:* Removed `room_config`; construct `app` and use `join`
-with `app_config` and `room_options`.
-* *Breaking change:* Changed passwords to `app_config`; different passwords
-require separate apps and self ids.
-* Added a changelog, the page's last appendix, with each version's changes.
-* Changed `config.hpp` to include `<webcpp/config.hpp>`, webcpp's
-configuration, which the build adds.
-* Added `WEBCPP_NO_EXCEPTIONS`, which disables trystero's exceptions with
-every webcpp library's.
-// end::0.1.0[]
