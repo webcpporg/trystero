@@ -16,6 +16,12 @@ of every version are on webcpp's index page.
 === Unreleased
 
 // tag::unreleased[]
+// end::unreleased[]
+
+[#trystero-changelog-0-1-0]
+=== webcpp 0.1.0
+
+// tag::0.1.0[]
 * *Breaking change:* Removed `room_config` in favor of `app_config` and `+[[nodiscard]]+`
 `app::join` with `room_options`, sharing connections within each app and requiring separate apps
 and IDs for different passwords.
@@ -41,4 +47,4 @@ webcpp's shared configuration.
 stalled negotiations, ignored `crypto.getRandomValues` errors, crossed connections, GCC
 callbacks and MSVC 14.52 builds.
 * Updated the quick start, changelog and examples comparing native and Trystero JS output.
-// end::unreleased[]
+// end::0.1.0[]
